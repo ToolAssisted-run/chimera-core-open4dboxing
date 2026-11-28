@@ -33,49 +33,56 @@ for line in io.lines(os.getenv("MINIHAWK_JOB")) do
 end
 meta.path = job.meta
 
-if emu.getsystemid() ~= "4DSportsBoxing" then finish("ERROR", "wrong system id: " .. tostring(emu.getsystemid())) end
+local function body()
+	if emu.getcorename() ~= "Open4DBoxing" then finish("ERROR", "wrong core: " .. tostring(emu.getcorename())) end
 
-pcall(function() client.speedmode(6400) end)
-pcall(function() client.invisibleemulation(true) end)
+	pcall(function() client.speedmode(6400) end)
+	pcall(function() client.invisibleemulation(true) end)
 
--- to the frame count asked for, whichever frame the project opened at (a
--- project run pauses at the end of its movie, so one frame more never comes)
-local frames = tonumber(job.frames) or 100
-while emu.framecount() < frames do
-	emu.frameadvance()
-end
-meta.frames = emu.framecount()
-meta.lag = emu.lagcount()
-
-for key, domain in pairs({ gs = "Game State", cm = "Conventional Memory", vm = "Video Memory" }) do
-	memory.usememorydomain(domain)
-	meta["hash_" .. key] = memory.hash_region(0, memory.getcurrentmemorydomainsize(), domain)
-end
-
-if job.save == "1" then
-	local ok, err = pcall(function() movie.save() end)
-	meta.saved = ok and "1" or tostring(err)
-end
-
-if job.props == "1" then
-	if game == nil or game.list == nil then
-		meta.game_list = "absent"
-	else
-		local ok, err = pcall(function()
-			local at = tonumber(job.health)
-			meta.game_list = #game.list()
-			meta.health = game.get("Blue.Health")
-			meta.health_bytes = memory.read_s16_le(at, "Conventional Memory")
-			meta.health_set = tostring(game.set("Blue.Health", 4321))
-			meta.health_after = game.get("Blue.Health")
-			meta.health_bytes_after = memory.read_s16_le(at, "Conventional Memory")
-			meta.frame_set = tostring(game.set("Frame", 5))
-			meta.unknown = tostring(game.get("No Such Property"))
-			meta.question = game.get("Manual Question.Boxer")
-			meta.question_label = tostring(game.describe("Manual Question.Boxer").label)
-		end)
-		if not ok then meta.game_error = tostring(err) end
+	-- to the frame count asked for, whichever frame the project opened at (a
+	-- project run pauses at the end of its movie, so one frame more never comes)
+	local frames = tonumber(job.frames) or 100
+	while emu.framecount() < frames do
+		emu.frameadvance()
 	end
+	meta.frames = emu.framecount()
+	meta.lag = emu.lagcount()
+
+	for key, domain in pairs({ gs = "Game State", cm = "Conventional Memory", vm = "Video Memory" }) do
+		memory.usememorydomain(domain)
+		meta["hash_" .. key] = memory.hash_region(0, memory.getcurrentmemorydomainsize(), domain)
+	end
+
+	if job.save == "1" then
+		local ok, err = pcall(function() movie.save() end)
+		meta.saved = ok and "1" or tostring(err)
+	end
+
+	if job.props == "1" then
+		if game == nil or game.list == nil then
+			meta.game_list = "absent"
+		else
+			local ok, err = pcall(function()
+				local at = tonumber(job.health)
+				meta.game_list = #game.list()
+				meta.health = game.get("Blue.Health")
+				meta.health_bytes = memory.read_s16_le(at, "Conventional Memory")
+				meta.health_set = tostring(game.set("Blue.Health", 4321))
+				meta.health_after = game.get("Blue.Health")
+				meta.health_bytes_after = memory.read_s16_le(at, "Conventional Memory")
+				meta.frame_set = tostring(game.set("Frame", 5))
+				meta.unknown = tostring(game.get("No Such Property"))
+				meta.question = game.get("Manual Question.Boxer")
+				meta.question_label = tostring(game.describe("Manual Question.Boxer").label)
+			end)
+			if not ok then meta.game_error = tostring(err) end
+		end
+	end
+
+	finish("OK", "")
 end
 
-finish("OK", "")
+local ok, err = xpcall(body, debug.traceback)
+if not ok then
+	finish("ERROR", (tostring(err):gsub("%s*\n%s*", " | ")))
+end
