@@ -178,3 +178,38 @@ structure came from.
 - Properties for the EGA, CGA and Tandy programs.
 - The joystick (Open4DBoxing emulates the game port; Chimera's axes could
   drive it).
+
+## 2026-12-11: the picture handed out is in no state (Chimera's turbo states check)
+
+Chimera's Turbo seek runs frames without drawing them
+(`SetRenderingEnabled(0)`) and stores states on the way. The picture handed
+out (`g.video`) and the drawing switch (`g.render`) were in the driver's
+`g`, memory a state holds, so a state stored on such a frame held the switch
+turned off and the last picture converted before the seek, while one stored
+on the same frame played normally held the switch on and that frame's
+picture. The game was the same, but the states were not the same bytes, and
+TAStudio's state history check would report them as bad. Every frame drawn
+converts the whole picture again from the game's screen and nothing reads it
+back, so both are now `g_video` and `g_render`, in no state
+(`ECL_INVISIBLE`). The game's own screen and palette, which the picture is
+made from, stay in the state.
+
+The owner decided that every core's test script runs Chimera's check for
+this (user-decided, 2026-12-10): `run-frontend.sh`'s `engine:turbo-states`
+plays the exhibition's project and compares the states at frames 1000, 2000
+and 3000 stored drawn and not drawn (`chimera-run --check-turbo-states`). It
+needs the floppies' images, so CI skips it with the other game tests.
+
+`tests/make-project.py` wrote the input log as the project's old `input`
+text, and since projects became zips (`fc95d47`) it stopped with a
+`KeyError` before writing anything, so the game half of `run-frontend.sh`
+could not have run. It now writes `inputs` (the columns and the entries) as
+the other cores' scripts do; `chimera-run` opens the project it writes and
+plays its input (checked with one floppy's image only, up to the core's
+refusal of a missing second floppy; the input log is the same bytes as the
+one `chimera-run --new-project` writes from the same movie).
+
+Not proved: the check has not run on the game. The machine this was done on
+has only the first floppy's image, and the core needs both, so neither the
+failure before the change nor the pass after it was seen; the change was
+made from reading the code, as the same change in the Gearboy and RSDK cores.

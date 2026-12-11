@@ -108,11 +108,17 @@ static struct
 	int32_t axis[BOX_AXIS_COUNT];
 	int32_t given[BOX_AXIS_COUNT];
 	/* what the step hands out */
-	int render;
 	int audio_n;
 	int16_t audio[2 * BOX_AUDIO_MAX_SAMPLES];
-	uint32_t video[BOX_VIDEO_WIDTH * BOX_VIDEO_HEIGHT];
 } g;
+
+/* The picture handed out and the drawing switch are in no savestate: a Turbo
+ * seek runs steps without drawing them, and a state stored on the way must be
+ * the same bytes as one stored after the same steps drawn. Every step drawn
+ * writes the whole picture again from the game's screen and nothing reads it
+ * back, so it is only output. */
+ECL_INVISIBLE static int g_render = 1;
+ECL_INVISIBLE static uint32_t g_video[BOX_VIDEO_WIDTH * BOX_VIDEO_HEIGHT];
 
 static mt32emu_context g_mt32;
 
@@ -209,7 +215,7 @@ static void convert_frame(void)
 		const uint32_t r = (uint32_t)((c[0] & 63) << 2 | (c[0] & 63) >> 4);
 		const uint32_t gr = (uint32_t)((c[1] & 63) << 2 | (c[1] & 63) >> 4);
 		const uint32_t b = (uint32_t)((c[2] & 63) << 2 | (c[2] & 63) >> 4);
-		g.video[i] = 0xFF000000u | r << 16 | gr << 8 | b;
+		g_video[i] = 0xFF000000u | r << 16 | gr << 8 | b;
 	}
 }
 
@@ -247,7 +253,7 @@ static bool host_frame(void *ctx, uint64_t frame)
 {
 	(void)ctx, (void)frame;
 	g.frames++;
-	if (g.render) convert_frame();
+	if (g_render) convert_frame();
 	render_audio();
 	coro_yield(g.co);
 	apply_buttons();
@@ -483,7 +489,7 @@ int boxdrv_init(char *err, int errsize)
 void boxdrv_frame(int render)
 {
 	gamestate_to_game();
-	g.render = render;
+	g_render = render;
 	g.audio_n = 0;
 	if (!g.exited)
 	{
@@ -496,7 +502,7 @@ void boxdrv_frame(int render)
 	gamestate_from_game();
 }
 
-const uint32_t *boxdrv_video(void) { return g.video; }
+const uint32_t *boxdrv_video(void) { return g_video; }
 
 const int16_t *boxdrv_audio(int *samples)
 {
